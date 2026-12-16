@@ -19,18 +19,12 @@ export function validate(value: string) {
     /^\d{10}$/.test(s) && s !== "0000000000" && complete(s.slice(0, 9)) === s
   );
 }
-export const generate = () =>
-  complete(String(Math.floor(Math.random() * 999999999) + 1).padStart(9, "0"));
-export interface Identity {
-  identifier: string;
-  formatted: string;
-  status: "active";
-  network: "stellar:testnet";
-  destination: { type: "stellar-account"; address: string; memo: null };
-  ownershipVerified: true;
-  recordVersion: number;
-  registryContract: string;
-  registered: number;
-  ledger: number;
-  resolvedAt: string;
+export function generate() {
+  const range = 999_999_999;
+  const cutoff = Math.floor(2 ** 32 / range) * range;
+  const draw = new Uint32Array(1);
+  do {
+    globalThis.crypto.getRandomValues(draw);
+  } while (draw[0] >= cutoff);
+  return complete(String((draw[0] % range) + 1).padStart(9, "0"));
 }

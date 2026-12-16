@@ -1,44 +1,47 @@
-# Integrating DIGITS · Testnet
+# Integrating DIGITS on Stellar Testnet
 
-DIGITS is an MIT-licensed TypeScript SDK for wallet number lookup. [Run the wallet example](https://digits-demo.vercel.app/) or [download the SDK source](https://digits-stellar-testnet-gw.vercel.app/digits-sdk.zip). The wallet owns its signing and submission flow.
-
-Download /digits-sdk.zip. Extract it, run npm ci, and import DigitsClient from ./sdk in a TypeScript bundler. For a browser module, use /digits-sdk.js directly. Pin a reviewed SDK and network.json in your own distribution. Downloading JavaScript from a resolver at runtime places that server inside your trust boundary.
+Download the MIT SDK from the [immutable SDK release](https://github.com/greyw0rks/digits-sdk/releases/tag/v0.2.0). Follow the [release verification steps](README.md#verify-the-release), then vendor the verified package in your application. Pin the included `network.json`.
 
 ```ts
-import { DigitsClient, DigitsError } from "./sdk"
-const client = new DigitsClient("http://localhost:5173")
+import { DigitsClient, DigitsError } from "./sdk";
+
+const client = new DigitsClient("https://digits-stellar-testnet-gw.vercel.app");
 try {
-  const recipient = await client.verified("8104 7259 35")
-  console.log(recipient.identifier, recipient.destination.address)
+  const recipient = await client.verified("8104 7259 35");
+  console.log(recipient.identifier, recipient.destination.address);
 } catch (error) {
-  if (error instanceof DigitsError) console.error(error.code)
-  throw error
+  if (error instanceof DigitsError) console.error(error.code);
+  throw error;
 }
 ```
 
-## Read paths
+## Resolution and migration to 0.2.0
 
-- validate and format accept the canonical or space-separated form. complete takes nine selectable digits. Never recompute the last digit during a lookup.
-- resolve and getRecord read the configured API and enforce the record schema. resolveDirect simulates the contract on Stellar Testnet. verified combines the two. verifyResolution checks a previously displayed record against RPC and returns the current record. getRecordVersion returns the version of an active record.
-- checkAvailability returns a boolean for a valid number. Availability is advisory until the transaction succeeds. reverseResolve takes a classic account and returns active identifiers found via the event index. resolveBatch accepts 1–10 numbers in order and rejects the entire batch on any failure. Verify each intended recipient before handoff.
-- getRegistryInfo supplies network and contract information. Compare with the pinned network.json. prepareRegistration returns an unsigned transaction built locally. Confirm the contract, operation, number, signer and fees in the wallet. This version has no reassignment operation.
+- `verified()`, `resolve()` and `getRecord()` compare the gateway response with a fresh lookup using the pinned Soroban RPC. `resolveDirect()` queries that RPC without consulting the gateway. These methods produce an `Identity` with `verification: "chain"`. The configured Testnet RPC is part of the trust boundary.
+- `previewFromGateway()` and `previewBatchFromGateway()` return advisory `GatewayRecord` values with `verification: "gateway"`. The gateway's ownership flag is discarded. Call `verifyResolution()` before using a preview for a payment destination.
+- `resolveBatch()` accepts one to ten numbers and chain-verifies every result in order. Any failure rejects the entire operation. `getRecordVersion()` now checks the chain. `checkAvailability()`, `reverseResolve()` and `getRegistryInfo()` supply gateway information. Reverse responses accept up to 1,000 identifiers. Confirm registrations through the contract.
+- `prepareRegistration()` builds an unsigned Testnet transaction. The wallet must review its signer, registry, operation, number and fee. `generate()` chooses a random candidate. Availability and successful registration determine whether it can be used.
+- The public generic `request()` method has been removed. Configure an HTTPS gateway origin at startup, or HTTP on loopback for development. Redirects are disabled. Keep server-side gateways in trusted configuration or a deployment allowlist.
+
+## Browser integrity
+
+For a browser integration, vendor the verified module from the release. If you load the SDK as a standalone entry module, copy the exact value from the release's `SRI.txt` into a trusted page.
+
+```html
+<script type="module"
+        src="/vendor/digits/0.2.0/digits-sdk.js"
+        integrity="REPLACE_WITH_THE_RELEASE_SRI_VALUE"
+        crossorigin="anonymous"></script>
+```
+
+If your wallet imports the SDK, bundle the verified module into the wallet entry module and set `integrity` to the digest of that finished bundle. Cross-origin SRI requests require CORS from the script host. See [MDN's Subresource Integrity guide](https://developer.mozilla.org/en-US/docs/Web/Security/Defenses/Subresource_Integrity).
 
 ## Payment handoff
 
-Invalidate the old lookup whenever the recipient input changes. Display the number, full address, network, asset, amount and fees before signing. Recheck immediately before and after wallet signing. Stop on any mismatch, missing record, RPC failure or unknown submission result. Check the original hash before retrying. This example accepts native test XLM without required memos. It cannot prevent a change between the final check and network inclusion.
+Invalidate a lookup whenever the recipient input changes. Display the number, full address, network, asset, amount and fees before signing. Preserve the approved `Identity` and call `refreshApprovedRecipient()` just before and after signing. The helper accepts an older approval for comparison and requires a fresh chain record with the same destination and registration metadata. Verify that the signed envelope matches the one shown before submission. If verification fails or settlement is uncertain, stop. Check the original transaction hash before retrying. Rechecking cannot prevent a change between the final check and inclusion.
 
-## Slow wallet confirmations
+## Errors and limits
 
-Capture an immutable copy of the verified record when the user approves the recipient. Build and display the transaction against that exact destination. Call refreshApprovedRecipient with the approved record immediately before signing and again after signing. It fetches a fresh contract record and requires the same number, destination, network, registry, version and registration metadata. It accepts an older approval timestamp solely for comparison. Verify the signed envelope matches the one displayed before submission. On a changed record, cancellation, expired transaction or uncertain outcome, stop and return to review. Keep an uncertain transaction hash until its outcome is known. The regular verifyResolution helper still requires a fresh input.
+The SDK exposes `DigitsError.status` and `DigitsError.code`. Invalid numbers return 400, unregistered numbers 404, revoked numbers 410 and unavailable services 503. Back off on 429. Recipient record mismatches return 409. Registry responses beyond 256 KiB, malformed JSON and invalid record shapes return 502. Record timestamps must be within 30 seconds past and five seconds future. Keep the system clock synchronized.
 
-## Errors and freshness
-
-DigitsError exposes status and code. Invalid numbers return 400. Unknown numbers return 404, revoked numbers 410 and unavailable services 503. Back off on 429. Inconsistent records are rejected locally with 502. The SDK rejects timestamps older than 30 seconds or more than five seconds in the future. A stale record or direct verification mismatch returns 409. Keep the system clock synchronized and never fall back to an earlier address.
-
-## Sessions
-
-The first-party app obtains a 180-second SEP-10 challenge for a funded classic account and verifies its domain, client account and Testnet network before signing. The server checks the issued transaction hash and the current medium threshold. A verified session uses an HttpOnly SameSite cookie and expires after 15 minutes. Sign-out ends the local application session. Extension permissions remain under the wallet's control.
-
-## Troubleshooting
-
-Unlock Freighter and select Testnet before connecting. A declined signature leaves the operation unsigned. If the RPC or index is unavailable, retry later. A Testnet reset requires a new deployment and matching pinned configuration. See /openapi.json for the public HTTP schemas.
+The wallet and gateway reference implementation are delivered in the separate full project archive. Open the [Testnet wallet example](https://digits-stellar-testnet-gw.vercel.app/developers/wallet-example) to see the signing handoff.

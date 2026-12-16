@@ -2,15 +2,24 @@
   "name": "digits-testnet-client",
   "private": true,
   "type": "module",
-  "version": "0.1.1",
-  "dependencies": {
-    "@stellar/stellar-sdk": "^17.5.0"
-  },
+  "version": "0.2.0",
+  "description": "Chain-verified Stellar Testnet number resolution",
   "license": "MIT",
+  "engines": { "node": ">=22.23.4" },
   "scripts": {
-    "demo": "tsx example.ts"
+    "demo": "tsx example.ts",
+    "check": "tsc",
+    "test": "tsx --test tests/*.test.ts",
+    "build": "node build-sdk.mjs && python3 package-sdk.py"
+  },
+  "dependencies": {
+    "@stellar/stellar-sdk": "17.5.0"
   },
   "devDependencies": {
-    "tsx": "4.23.16"
-  }
+    "@types/node": "26.6.12",
+    "tsx": "4.23.16",
+    "typescript": "7.0.2",
+    "vite": "8.4.4"
+  },
+  "overrides": { "zod": "4.6.6" }
 }
