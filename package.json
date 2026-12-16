@@ -1,0 +1,16 @@
+{
+  "name": "digits-testnet-client",
+  "private": true,
+  "type": "module",
+  "version": "0.1.1",
+  "dependencies": {
+    "@stellar/stellar-sdk": "^17.5.0"
+  },
+  "license": "MIT",
+  "scripts": {
+    "demo": "tsx example.ts"
+  },
+  "devDependencies": {
+    "tsx": "4.23.16"
+  }
+}
